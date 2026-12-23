@@ -15,7 +15,11 @@
 package delugeclient
 
 import (
+	"bytes"
+	"reflect"
 	"testing"
+
+	"github.com/gdm85/go-rencode"
 )
 
 var testOpts Options
@@ -125,5 +129,48 @@ func TestOptionsEncodeV2(t *testing.T) {
 	if _, ok := m["max_upload_slots"]; ok {
 		t.Errorf("unexpected key %q found", "max_upload_slots")
 
+	}
+}
+
+func TestOptionsEncodeFilePriorities(t *testing.T) {
+	t.Parallel()
+
+	expected := []int64{7, 4, 0}
+	opts := Options{FilePriorities: expected}
+
+	for _, v2daemon := range []bool{false, true} {
+		// use the encoder as well, to verify that the type is supported
+		var buf bytes.Buffer
+		e := rencode.NewEncoder(&buf)
+		err := e.Encode(opts.toDictionary(v2daemon))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var d rencode.Dictionary
+		err = rencode.NewDecoder(&buf).Scan(&d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := d.Zip()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		list, ok := m["file_priorities"].(rencode.List)
+		if !ok {
+			t.Fatalf("expected a list for key %q but got %T", "file_priorities", m["file_priorities"])
+		}
+		priorities := make([]int64, list.Length())
+		for i := range priorities {
+			err = list.Scan(&priorities[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			list.Shift(1)
+		}
+		if !reflect.DeepEqual(priorities, expected) {
+			t.Errorf("expected priorities %v but got %v", expected, priorities)
+		}
 	}
 }

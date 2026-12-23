@@ -39,6 +39,12 @@ type Options struct {
 	MoveCompletedPath         *string
 	AddPaused                 *bool
 
+	// FilePriorities contains one priority for each file of the torrent, in the same order as TorrentStatus.Files.
+	// On v2 priorities range from 0 (skip) to 7 (high), with 4 being the default.
+	// The daemon silently ignores it when the number of priorities does not match the number of files, or when
+	// the torrent metadata is not available yet (for example just after adding a magnet URI).
+	FilePriorities []int64
+
 	// V2 defines v2-only options
 	V2 V2Options
 }
@@ -71,6 +77,16 @@ func (o *Options) toDictionary(v2daemon bool) rencode.Dictionary {
 		name := rencode.ToSnakeCase(t.Field(i).Name)
 		if !v2daemon && name == "pre_allocate_storage" {
 			name = "compact_allocation"
+		}
+
+		if f.Kind() == reflect.Slice {
+			// slices are not supported by rencode, a list is necessary
+			var list rencode.List
+			for j := 0; j < f.Len(); j++ {
+				list.Add(f.Index(j).Interface())
+			}
+			dict.Add(name, list)
+			continue
 		}
 
 		dict.Add(name, reflect.Indirect(f).Interface())
